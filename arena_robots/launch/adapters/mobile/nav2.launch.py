@@ -52,6 +52,7 @@ def generate_launch_description():
         return PathJoinSubstitution([robots_root, 'config', 'nav2', *parts])
 
     mobile_path = mobile_caps.substitution
+    planner_yaml = YAMLFileSubstitution(nav2_cfg('planners', global_planner.substitution, 'planner_config.yaml'))
     interplanner_cfg = nav2_cfg('interplanners', inter_planner.substitution, 'interplanner_config.yaml')
     interplanner_yaml = YAMLFileSubstitution(interplanner_cfg)
     overlay = YAMLFileSubstitution(params_overlay.substitution, default={})
@@ -69,7 +70,7 @@ def generate_launch_description():
         YAMLFileSubstitution(nav2_cfg('defaults', 'controller_config.yaml')),
         YAMLFileSubstitution(nav2_cfg('controllers', local_planner.substitution, 'controller_config.yaml')),
         YAMLFileSubstitution(nav2_cfg('defaults', 'planner_config.yaml')),
-        YAMLFileSubstitution(nav2_cfg('planners', global_planner.substitution, 'planner_config.yaml')),
+        YAMLDropSubstitution(planner_yaml, 'costmap_overrides'),
         YAMLFileSubstitution(nav2_cfg('defaults', 'interplanner_config.yaml')),
         YAMLFileSubstitution(interplanner_cfg),
         YAMLSelectSubstitution(overlay, 'substitutions'),
@@ -100,6 +101,7 @@ def generate_launch_description():
         obj=YAMLFileSubstitution(
             YAMLMergeSubstitution(
                 YAMLFileSubstitution(nav2_cfg('nav2.yaml')),
+                YAMLSelectSubstitution(planner_yaml, 'costmap_overrides'),
                 YAMLDropSubstitution(overlay, 'substitutions'),
             )
         ),
