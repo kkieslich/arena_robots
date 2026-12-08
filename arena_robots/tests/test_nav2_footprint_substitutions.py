@@ -35,7 +35,7 @@ def _hateb(robot: str) -> dict:
 def test_hateb_models_the_footprint_and_radius_of_the_robot(robot):
     caps = RobotIdentifier(robot).resolve_sync().effective_caps({})
     plugin = _hateb(robot)
-    assert plugin["footprint_model"]["radius"] == pytest.approx(caps.mobile.radius)
+    assert plugin["footprint_model"]["radius"] == pytest.approx(round(caps.mobile.radius, 3))
     assert plugin["footprint_model"]["vertices"] == stringify_float_matrix(caps.mobile.footprint)
 
 
@@ -77,13 +77,9 @@ def test_hateb_jackal_emits_polygon_with_four_non_degenerate_corners_and_circula
     for got, exp in zip(parsed_vertices, verts, strict=True):
         assert got == pytest.approx(exp, abs=1e-3)
 
-    # Also verify arena_bringup cohan/controller_config.yaml renders polygon for Jackal
+    # Duplicate cohan/controller_config.yaml is consolidated into hateb single source of truth
     cohan_cfg_path = NAV2.parents[4] / "arena_bringup/configs/nav2/controllers/cohan/controller_config.yaml"
-    if cohan_cfg_path.is_file():
-        cohan_plugin = YAMLReplacer(_variables("jackal")).replace(yaml.safe_load(cohan_cfg_path.read_text()))["controller_plugins_dict"]["FollowPath"]
-        assert cohan_plugin["footprint_model"]["type"] == "polygon"
-        for got, exp in zip(ast.literal_eval(cohan_plugin["footprint_model"]["vertices"]), verts, strict=True):
-            assert got == pytest.approx(exp, abs=1e-3)
+    assert not cohan_cfg_path.exists()
 
     # Circular robot spec without polygon vertices -> type == "circular"
     circ = derive_footprint_model({"radius": 0.28})
@@ -96,3 +92,22 @@ def test_hateb_jackal_emits_polygon_with_four_non_degenerate_corners_and_circula
         derive_footprint_model({"radius": -0.15})
     with pytest.raises(ValueError, match="positive radius"):
         derive_footprint_model({})
+
+
+def test_hateb_footprint_radius_respects_millimeter_step_and_cohan_alias():
+    from launch.actions import IncludeLaunchDescription
+
+    for robot in ("jackal", "tiago", "rskomnidirectional", "a1"):
+        plugin = _hateb(robot)
+        rad = float(plugin["footprint_model"]["radius"])
+        assert rad == pytest.approx(round(rad, 3), abs=1e-12)
+
+    assert _hateb("jackal")["footprint_model"]["radius"] == pytest.approx(0.334)
+
+    bringup = Nav2Bringup(RobotIdentifier("jackal").resolve_sync(), "/env_0/jackal")
+    actions = bringup._launch_actions(local_planner="cohan", global_planner="cflow/directional")
+    inc = next(a for a in actions if isinstance(a, IncludeLaunchDescription))
+    args = dict(inc.launch_arguments)
+    ctx = launch.LaunchContext()
+    assert launch.utilities.perform_substitutions(ctx, launch.utilities.normalize_to_list_of_substitutions(args["local_planner"])) == "hateb"
+    assert launch.utilities.perform_substitutions(ctx, launch.utilities.normalize_to_list_of_substitutions(args["global_planner"])) == "cflow"

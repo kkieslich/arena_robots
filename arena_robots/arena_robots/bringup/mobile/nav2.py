@@ -63,6 +63,12 @@ class Nav2Bringup(Bringup):
         mapping: str = "static",
         **_: object,
     ) -> list[Action]:
+        if local_planner == "cohan":
+            local_planner = "hateb"
+        if global_planner == "cflow/directional":
+            global_planner = "cflow"
+        elif global_planner == "cflow_isotropic" or global_planner == "cflow/isotropic":
+            global_planner = "cflow_isotropic"
         agent_name = agent or str(self.caps.mobile.sub("rosnav_rl").get("agent", ""))
         if local_planner == "rosnav_rl" and not agent_name:
             raise ValueError(f"nav2 bringup for '{self.robot.name}' with local_planner=rosnav_rl missing required 'agent': set caps.yaml mobile 'rosnav_rl.agent' or pass robot.mobile.agent:=<name>")

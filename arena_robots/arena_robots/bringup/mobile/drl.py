@@ -94,6 +94,10 @@ class DrlBringup(Bringup):
             split_global_planner,
         )
 
+        if global_planner == "cflow":
+            global_planner = "cflow/directional"
+        elif global_planner == "cflow_isotropic":
+            global_planner = "cflow/isotropic"
         try:
             parsed = split_global_planner(global_planner)
         except ValueError as exc:

@@ -456,10 +456,11 @@ class Nav2CollisionDerivedYAML(YAMLFileSubstitution):
         out['footprint_model_type'] = fp_model['type']
         if fp_model['type'] == 'polygon':
             out['footprint'] = stringify_float_matrix(fp_model['vertices'])
-            out['footprint_model_radius'] = float(mobile.radius) if (mobile.radius and mobile.radius > 0.0) else max(math.hypot(x, y) for x, y in fp_model['vertices'])
+            raw_radius = float(mobile.radius) if (mobile.radius and mobile.radius > 0.0) else max(math.hypot(x, y) for x, y in fp_model['vertices'])
+            out['footprint_model_radius'] = round(raw_radius, 3)
         else:
             out['footprint'] = ''
-            out['footprint_model_radius'] = float(fp_model['radius'])
+            out['footprint_model_radius'] = round(float(fp_model['radius']), 3)
 
         padding = mobile.footprint_padding
         if padding is not None:
