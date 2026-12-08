@@ -11,7 +11,7 @@ import launch.utilities
 import yaml
 from arena_bringup.substitutions import YAMLFileSubstitution
 
-from arena_robots.caps import MobileSpec, stringify_float_matrix
+from arena_robots.caps import MobileSpec, RobotCaps, stringify_float_matrix
 from arena_robots.Sensor import SensorSpec, SensorType
 from arena_robots.sensor_geometry import SensorGeometry
 
@@ -381,6 +381,60 @@ class Nav2KinematicsDerivedYAML(YAMLFileSubstitution):
         return tmp.name
 
 
+def _polygon_area(vertices: list[list[float]]) -> float:
+    area = 0.0
+    n = len(vertices)
+    for i in range(n):
+        x1, y1 = vertices[i]
+        x2, y2 = vertices[(i + 1) % n]
+        area += x1 * y2 - x2 * y1
+    return 0.5 * abs(area)
+
+
+def derive_footprint_model(
+    source: RobotCaps | MobileSpec | typing.Mapping[str, object],
+) -> dict[str, typing.Any]:
+    """Derive CoHAN/HATEB `footprint_model` from `RobotCaps` (`caps.body`) or `MobileSpec` without hardcoded defaults."""
+
+    vertices: list[list[float]] | None = None
+    radius: float | None = None
+
+    if isinstance(source, RobotCaps):
+        outline = source.body.outline
+        if outline:
+            vertices = [[round(float(x), 4), round(float(y), 4)] for x, y in outline]
+        raw_mobile = source.mobile.raw if "mobile" in source.available else {}
+        if vertices is None and isinstance(raw_mobile.get("footprint"), list):
+            vertices = [[float(c) for c in pt] for pt in raw_mobile["footprint"]]
+        raw_r = raw_mobile.get("radius", source.body.raw.get("radius"))
+        if raw_r is not None:
+            radius = float(raw_r)
+    elif isinstance(source, MobileSpec):
+        fp = source.raw.get("footprint")
+        if isinstance(fp, list) and fp:
+            vertices = [[float(c) for c in pt] for pt in fp]
+        if source.radius is not None:
+            radius = float(source.radius)
+    elif isinstance(source, typing.Mapping):
+        fp = source.get("footprint")
+        if isinstance(fp, list) and fp:
+            vertices = [[float(c) for c in pt] for pt in fp if isinstance(pt, (list, tuple))]
+        raw_rad = source.get("radius")
+        if isinstance(raw_rad, (int, float, str)):
+            radius = float(raw_rad)
+    else:
+        raise TypeError(f"Unsupported footprint source type: {type(source).__name__}")
+
+    if vertices is not None and len(vertices) >= 3:
+        if any(len(pt) != 2 for pt in vertices) or _polygon_area(vertices) <= 1e-6:
+            raise ValueError(f"Degenerate polygon footprint vertices: {vertices!r}")
+        return {"type": "polygon", "vertices": vertices}
+
+    if radius is None or radius <= 0.0:
+        raise ValueError(f"Circular footprint_model requires positive radius > 0, got {radius!r}")
+    return {"type": "circular", "radius": radius}
+
+
 class Nav2CollisionDerivedYAML(YAMLFileSubstitution):
     """Compile top-level `footprint` and `polygons_dict` from the mobile section of caps.yaml
     into the stringified form nav2's collision_monitor expects, overriding any
@@ -398,9 +452,14 @@ class Nav2CollisionDerivedYAML(YAMLFileSubstitution):
 
         out: dict[str, typing.Any] = {}
 
-        footprint_raw = raw.get('footprint')
-        if isinstance(footprint_raw, list):
-            out['footprint'] = stringify_float_matrix([[float(c) for c in pt] for pt in footprint_raw])
+        fp_model = derive_footprint_model(mobile)
+        out['footprint_model_type'] = fp_model['type']
+        if fp_model['type'] == 'polygon':
+            out['footprint'] = stringify_float_matrix(fp_model['vertices'])
+            out['footprint_model_radius'] = float(mobile.radius) if (mobile.radius and mobile.radius > 0.0) else max(math.hypot(x, y) for x, y in fp_model['vertices'])
+        else:
+            out['footprint'] = ''
+            out['footprint_model_radius'] = float(fp_model['radius'])
 
         padding = mobile.footprint_padding
         if padding is not None:

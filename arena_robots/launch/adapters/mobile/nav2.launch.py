@@ -3,8 +3,8 @@
 import os
 
 from arena_bringup.future import PythonExpression
-from arena_rclpy_mixins.launch_argument import LaunchArgument
 from arena_bringup.substitutions import YAMLDropSubstitution, YAMLFileSubstitution, YAMLMergeSubstitution, YAMLReplaceSubstitution, YAMLRetrieveSubstitution, YAMLSelectSubstitution
+from arena_rclpy_mixins.launch_argument import LaunchArgument
 from arena_robots.nav2 import (
     Nav2CollisionDerivedYAML,
     Nav2KinematicsDerivedYAML,
@@ -19,7 +19,6 @@ from launch_ros.actions import Node, SetRemap
 from launch_ros.descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
 from nav2_common.launch import RewrittenYaml
-
 
 MAPPING_MODES = ('static', 'slam')  # static = the env's map server, slam = built from the lidar while driving
 
@@ -86,6 +85,8 @@ def generate_launch_description():
                 # never overwrites the RL agent's velocity commands.
                 'map_topic': PythonExpression(['"', namespace.substitution, '/map" if "', mapping.substitution, '" == "slam" else "', arena_env_node.substitution, '/map"']),
                 'scan_topic': scan_topic.substitution,
+                'flow_topic': PythonExpression(['"', env_namespace.substitution, '".rstrip("/") + "/flow_grid" if "', env_namespace.substitution, '".strip("/") else "flow_grid"']),
+                'env_map_frame': PythonExpression(['"', env_namespace.substitution, '".rstrip("/").split("/")[-1] + "/map" if "', env_namespace.substitution, '".strip("/") else ""']),
                 'cmd_vel_out_topic': PythonExpression(['"cmd_vel_sink" if "', train_mode.substitution, '" == "true" else "cmd_vel"']),
                 'default_nav_to_pose_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_to_pose_bt_xml'),
                 'default_nav_through_poses_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_through_poses_bt_xml'),

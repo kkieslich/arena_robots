@@ -53,3 +53,46 @@ def test_slam_maps_out_to_the_range_of_the_primary_lidar():
     slam = YAMLReplacer({"namespace": "ns", "scan_topic": "scan", **_variables("tiago")}).replace(yaml.safe_load((NAV2 / "slam.yaml").read_text()))
     assert slam["slam_toolbox"]["ros__parameters"]["max_laser_range"] == pytest.approx(laser.range)
     assert laser.range != pytest.approx(12.0)
+
+
+def test_hateb_jackal_emits_polygon_with_four_non_degenerate_corners_and_circular_validation():
+    import ast
+
+    from arena_robots.nav2 import derive_footprint_model
+
+    jackal_caps = RobotIdentifier("jackal").resolve_sync().effective_caps({})
+    fp_from_caps = derive_footprint_model(jackal_caps)
+    assert fp_from_caps["type"] == "polygon"
+    verts = fp_from_caps["vertices"]
+    assert len(verts) == 4
+    xs = [pt[0] for pt in verts]
+    ys = [pt[1] for pt in verts]
+    assert (max(xs) - min(xs)) > 0.4
+    assert (max(ys) - min(ys)) > 0.3
+
+    plugin = _hateb("jackal")
+    assert plugin["footprint_model"]["type"] == "polygon"
+    parsed_vertices = ast.literal_eval(plugin["footprint_model"]["vertices"])
+    assert len(parsed_vertices) == 4
+    for got, exp in zip(parsed_vertices, verts, strict=True):
+        assert got == pytest.approx(exp, abs=1e-3)
+
+    # Also verify arena_bringup cohan/controller_config.yaml renders polygon for Jackal
+    cohan_cfg_path = NAV2.parents[4] / "arena_bringup/configs/nav2/controllers/cohan/controller_config.yaml"
+    if cohan_cfg_path.is_file():
+        cohan_plugin = YAMLReplacer(_variables("jackal")).replace(yaml.safe_load(cohan_cfg_path.read_text()))["controller_plugins_dict"]["FollowPath"]
+        assert cohan_plugin["footprint_model"]["type"] == "polygon"
+        for got, exp in zip(ast.literal_eval(cohan_plugin["footprint_model"]["vertices"]), verts, strict=True):
+            assert got == pytest.approx(exp, abs=1e-3)
+
+    # Circular robot spec without polygon vertices -> type == "circular"
+    circ = derive_footprint_model({"radius": 0.28})
+    assert circ == {"type": "circular", "radius": pytest.approx(0.28)}
+
+    # Circular robot spec with non-positive or missing radius -> raises ValueError
+    with pytest.raises(ValueError, match="positive radius"):
+        derive_footprint_model({"radius": 0.0})
+    with pytest.raises(ValueError, match="positive radius"):
+        derive_footprint_model({"radius": -0.15})
+    with pytest.raises(ValueError, match="positive radius"):
+        derive_footprint_model({})

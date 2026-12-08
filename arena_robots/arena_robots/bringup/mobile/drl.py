@@ -85,6 +85,7 @@ class DrlBringup(Bringup):
         frame: str = "",
         global_planner: str = "nav2/navfn",
         arena_env_node: str = "",
+        env_namespace: str = "",
         **_: object,
     ) -> list[Action]:
         from arena_planners.resolver import (  # noqa: PLC0415
@@ -118,6 +119,7 @@ class DrlBringup(Bringup):
                     "base_frame": self.caps.body.base_frame,
                     "kind": kind,
                     "arena_env_node": arena_env_node,
+                    "env_namespace": env_namespace,
                     **self.planner_launch_arguments(),
                 }.items(),
             )
