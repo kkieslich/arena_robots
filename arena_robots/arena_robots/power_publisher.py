@@ -16,6 +16,8 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64
 
+from arena_robots.acoustic_profile import default_profile
+
 #: odometry older than this, against the joint state's stamp, counts as standing still
 ODOM_MAX_AGE_S = 1.0
 
@@ -36,7 +38,7 @@ class PowerPublisher(Node):
         self._heating_coeff: float = declare(self, Param[float]("heating_coefficient_ch", 0.0, "Thermal power per squared joint torque in W/Nm^2.", constraint=Range(lo=0.0))).value
         self._configured_capacity_wh: float = declare(self, Param[float]("battery_capacity_wh", 0.0, "Battery capacity in Wh (0 = unknown).", constraint=Range(lo=0.0))).value
         self._battery_capacity_wh: float = self._configured_capacity_wh
-        self._max_torque_nm: float = declare(self, Param[float]("max_joint_torque_nm", 15.0, "Joint torque clamp in Nm (0 = no clamp).", constraint=Range(lo=0.0))).value
+        self._max_torque_nm: float = declare(self, Param[float]("max_joint_torque_nm", default_profile()["max_joint_torque_nm"], "Joint torque clamp in Nm (0 = no clamp).", constraint=Range(lo=0.0))).value
         self._filter_tau_s: float = declare(self, Param[float]("filter_tau_s", 0.125, "Time constant of the power low-pass filter in s (0 = unfiltered).", constraint=Range(lo=0.0))).value
 
         # Physical drivetrain & rolling resistance parameters

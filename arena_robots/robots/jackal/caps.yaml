@@ -1,0 +1,102 @@
+mobile:
+  source: https://www.mybotshop.de/Datasheet/Datasheet_Clearpath_Jackal.pdf
+  odom_frame: odom
+
+  polygons_dict:
+    StopPolygon:
+      type: polygon
+      points: [[0.2, 0.2], [0.2, -0.2], [-0.2, -0.2], [-0.2, 0.2]]
+      action_type: stop
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: polygon_stop
+      enabled: true
+    SlowPolygon:
+      type: circle
+      radius: 0.25
+      action_type: slowdown
+      slowdown_ratio: 0.5
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: polygon_slow
+      enabled: true
+
+  velocity_limits:
+    linear: [-2.0, 2.0]
+    angular: [-4.0, 4.0]
+
+  acceleration_limits:
+    linear: 2.5
+    angular: 3.2
+
+  planar:
+    velocity: {linear: [-2.0, 2.0], lateral: [0.0, 0.0], angular: [-4.0, 4.0]}
+    acceleration: {linear: 20.0, lateral: .inf, angular: 25.0}
+    gain: {linear: 1.0, lateral: 1.0, angular: 1.0}
+    lag: 0.0
+    traction: 7.85
+    pivot: front
+    timeout: 0.25
+
+  actions:
+    discrete:
+      - angular: 0.0
+        linear: 0.3
+        name: move_forward
+      - angular: 0.0
+        linear: -0.15
+        name: move_backward
+      - angular: 0.35
+        linear: 0.15
+        name: turn_left
+      - angular: -0.35
+        linear: 0.15
+        name: turn_right
+      - angular: 0.75
+        linear: 0.0
+        name: turn_strong_left
+      - angular: -0.75
+        linear: 0.0
+        name: turn_strong_right
+      - angular: 0.0
+        linear: 0.0
+        name: stop
+
+power:
+  power_system:
+    system_voltage_v: 24.0
+    global_drivetrain_efficiency: 0.85
+    heating_coefficient_ch: 0.05
+    battery_capacity_wh: 270.0
+    drivetrain_damping: 0.15
+    drivetrain_friction: 0.65
+    rolling_resistance_crr: 0.035
+
+  joint_metrics:
+    topic: "joint_states"
+
+  static_power_w:
+    compute_core: 20.0
+    idle_motors: 15.0
+
+  # Driving power from odometry, used only while joint_states carry neither velocity nor effort (flatsim):
+  # P = static_power_w + linear_w_per_mps * |v| + angular_w_per_radps * |omega|, electrical W, v and omega from <robot_ns>/odom.
+  # Sources: Clearpath Jackal user manual, System Specifications (270 Wh, 8 h basic / 2 h heavy usage, 2.0 m/s max);
+  #   Clearpath Jackal datasheet (Sept 2020): 500 W drive power, 17 kg, 2 h maximum / 8 h typical.
+  odometry_drive_power:
+    linear_w_per_mps: 50.0
+    angular_w_per_radps: 17.0
+
+acoustics:
+  L_base_0: 40.0
+  beta_0: 58.5
+  beta_1: 20.0
+  beta_2: 14.0
+  beta_3: 0.0
+  omega_ref: 10.2
+  tau_ref: 2.0
+  omega_deadband: 0.05
+  omega_active: 0.50
+  sigma_base: 0.8
+  sigma_dynamic: 1.2
+  sigma_no_effort: 2.0
