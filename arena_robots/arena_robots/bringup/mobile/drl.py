@@ -11,7 +11,9 @@ from arena_robots.task_kinds import TaskKind
 
 
 def _load_goto_pose_drl() -> type:
-    from arena_robots.task_server_handlers.goto_pose._passthrough import GotoPoseHandlerDrl
+    from arena_robots.task_server_handlers.goto_pose._passthrough import (
+        GotoPoseHandlerDrl,
+    )
 
     return GotoPoseHandlerDrl
 
@@ -86,6 +88,7 @@ class DrlBringup(Bringup):
         global_planner: str = "nav2/navfn",
         arena_env_node: str = "",
         env_namespace: str = "",
+        use_goal_to_plan_bridge: bool = True,
         **_: object,
     ) -> list[Action]:
         from arena_planners.resolver import (  # noqa: PLC0415
@@ -124,6 +127,7 @@ class DrlBringup(Bringup):
                     "kind": kind,
                     "arena_env_node": arena_env_node,
                     "env_namespace": env_namespace,
+                    "use_goal_to_plan_bridge": str(use_goal_to_plan_bridge).lower(),
                     **self.planner_launch_arguments(),
                 }.items(),
             )

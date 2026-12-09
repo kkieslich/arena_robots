@@ -25,11 +25,44 @@ class GoalToPlanBridge(Node):
     def __init__(self) -> None:
         super().__init__("goal_to_plan_bridge")
 
-        goal_topic = declare(self, Param[str]("goal_topic", "goal_pose", "Topic of the PoseStamped goals to plan to.")).value
-        action_name = declare(self, Param[str]("action_name", "compute_path_to_pose", "Name of the ComputePathToPose action served by planner_server.")).value
-        replan_period = declare(self, Param[float]("replan_period", 1.0, "Period in wall seconds between plan requests for the current goal.", constraint=Range(lo=0.0, lo_open=True))).value
-        self._inflight_timeout = declare(self, Param[float]("inflight_timeout", 5.0, "Wall seconds without an answer after which a plan request is re-issued.", constraint=Range(lo=0.0, lo_open=True))).value
-        self._planner_id = declare(self, Param[str]("planner_id", "", "Planner plugin id used for the requests (empty = planner_server default).")).value
+        goal_topic = declare(
+            self,
+            Param[str]("goal_topic", "goal_pose", "Topic of the PoseStamped goals to plan to."),
+        ).value
+        action_name = declare(
+            self,
+            Param[str](
+                "action_name",
+                "compute_path_to_pose",
+                "Name of the ComputePathToPose action served by planner_server.",
+            ),
+        ).value
+        replan_period = declare(
+            self,
+            Param[float](
+                "replan_period",
+                1.0,
+                "Period in seconds between plan requests for the current goal.",
+                constraint=Range(lo=0.0, lo_open=True),
+            ),
+        ).value
+        self._inflight_timeout = declare(
+            self,
+            Param[float](
+                "inflight_timeout",
+                5.0,
+                "Wall seconds without an answer after which a plan request is re-issued.",
+                constraint=Range(lo=0.0, lo_open=True),
+            ),
+        ).value
+        self._planner_id = declare(
+            self,
+            Param[str](
+                "planner_id",
+                "",
+                "Planner plugin id used for the requests (empty = planner_server default).",
+            ),
+        ).value
 
         self._goal: PoseStamped | None = None
         self._goal_seq: int = 0
@@ -41,7 +74,7 @@ class GoalToPlanBridge(Node):
 
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.create_subscription(PoseStamped, goal_topic, self._on_goal, qos)
-        self.create_timer(replan_period, self._replan, clock=self._wall)
+        self.create_timer(replan_period, self._replan)
 
     def _now(self) -> float:
         return self._wall.now().nanoseconds * 1e-9
@@ -76,20 +109,26 @@ class GoalToPlanBridge(Node):
         if handle is None or not handle.accepted:
             self._in_flight_since = None
             self.get_logger().warning("compute_path_to_pose rejected the goal", throttle_duration_sec=5.0)
+            if self._sent_seq != self._goal_seq:
+                self._replan()
             return
         handle.get_result_async().add_done_callback(self._on_result)
 
     def _on_result(self, future: Future) -> None:
         self._in_flight_since = None
         wrapped = future.result()
-        if wrapped is None:
-            return
-        if wrapped.status != GoalStatus.STATUS_SUCCEEDED:
-            self.get_logger().warning(f"compute_path_to_pose failed (status {wrapped.status}, error {wrapped.result.error_code} {wrapped.result.error_msg!r})", throttle_duration_sec=5.0)
-            return
-        self._plans += 1
-        if self._plans == 1:
-            self.get_logger().info(f"first plan: {len(wrapped.result.path.poses)} poses")
+        if wrapped is not None:
+            if wrapped.status != GoalStatus.STATUS_SUCCEEDED:
+                self.get_logger().warning(
+                    f"compute_path_to_pose failed (status {wrapped.status}, error {wrapped.result.error_code} {wrapped.result.error_msg!r})",
+                    throttle_duration_sec=5.0,
+                )
+            else:
+                self._plans += 1
+                if self._plans == 1:
+                    self.get_logger().info(f"first plan: {len(wrapped.result.path.poses)} poses")
+        if self._sent_seq != self._goal_seq:
+            self._replan()
 
 
 def main() -> None:

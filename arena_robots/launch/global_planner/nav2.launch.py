@@ -6,6 +6,7 @@ Bootstraps a planner_server-only nav2 stack and a goal-pose -> compute_path_to_p
 from arena_rclpy_mixins.launch_argument import LaunchArgument
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -26,6 +27,7 @@ def generate_launch_description() -> LaunchDescription:
     mobile_caps = LaunchArgument('mobile_caps', description='Path of the effective mobile cap file the nav2 parameters derive from.')
     sensors_json = LaunchArgument('sensors_json', description='JSON list of the robot sensor specs used to derive the costmap observation sources.')
     kind = LaunchArgument('kind', description='Nav2 global planner kind.')
+    use_goal_to_plan_bridge = LaunchArgument('use_goal_to_plan_bridge', default_value='true', description='Whether to launch goal_to_plan_bridge alongside planner_server.')
 
     nav2_launch = PathJoinSubstitution(
         [
@@ -64,6 +66,7 @@ def generate_launch_description() -> LaunchDescription:
         namespace=namespace.substitution,
         output='screen',
         parameters=[{'use_sim_time': use_sim_time.substitution}],
+        condition=IfCondition(use_goal_to_plan_bridge.substitution),
     )
 
     return LaunchDescription([*ld_items, nav2_include, bridge_node])

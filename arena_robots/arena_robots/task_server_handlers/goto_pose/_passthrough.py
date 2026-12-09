@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar
 
 import rclpy.time
 import tf2_ros
 from arena_robots_msgs.action import GotoPose
 from geometry_msgs.msg import PoseStamped, Quaternion, Twist
+from rclpy.action import CancelResponse
+from rclpy.task import Future
 
 from arena_robots.lockstep_beat import LockstepBeat
-from arena_robots.task_server_handlers import TaskHandler, _executor_sleep
+from arena_robots.task_server_handlers import TaskHandler
 
 if TYPE_CHECKING:
     from arena_rclpy_mixins.Time import TimeNode
@@ -29,7 +32,13 @@ _PASSTHROUGH_BEAT_PERIOD = 0.25
 class _PassthroughHandler(TaskHandler[GotoPose.Goal, GotoPose.Feedback, GotoPose.Result]):
     """Publish the goal and succeed instantly, for bringups where no stack drives toward it."""
 
-    def __init__(self, bringup: NoneBringup | ExternalBringup | RosnavRlBringup | DrlBringup, *, tf_buffer: Buffer, node: TimeNode) -> None:
+    def __init__(
+        self,
+        bringup: NoneBringup | ExternalBringup | RosnavRlBringup | DrlBringup,
+        *,
+        tf_buffer: Buffer,
+        node: TimeNode,
+    ) -> None:
         self._bringup = bringup
         self._tf_buffer = tf_buffer
         self._node = node
@@ -53,21 +62,52 @@ class _GoalWindowHandler(_PassthroughHandler):
 
     _PROXY_BEAT: ClassVar[bool] = True
 
-    def __init__(self, bringup: ExternalBringup | RosnavRlBringup | DrlBringup, *, tf_buffer: Buffer, node: TimeNode) -> None:
+    def __init__(
+        self,
+        bringup: ExternalBringup | RosnavRlBringup | DrlBringup,
+        *,
+        tf_buffer: Buffer,
+        node: TimeNode,
+    ) -> None:
         super().__init__(bringup, tf_buffer=tf_buffer, node=node)
         self._base_frame = bringup.frame + bringup.caps.body.base_frame
         self._active_token: object | None = None
+        self._wake_waiters: set[Callable[[], None]] = set()
         self._beat: LockstepBeat | None = None
         if self._PROXY_BEAT:
             beat = LockstepBeat(node, "nav")
             self._beat = beat
             node.create_subscription(Twist, str(bringup.namespace("cmd_vel")), lambda _msg: beat.pulse(), 10)
 
+    def on_cancel(self, goal_handle: ServerGoalHandle) -> CancelResponse:
+        self._wake_all()
+        return super().on_cancel(goal_handle)
+
+    def _wake_all(self) -> None:
+        for wake in list(self._wake_waiters):
+            wake()
+
+    async def _sleep_poll(self) -> None:
+        fut: Future = Future()
+
+        def _fire() -> None:
+            if not fut.done():
+                fut.set_result(None)
+
+        self._wake_waiters.add(_fire)
+        timer = self._node.create_timer(_ARRIVAL_POLL_S, _fire)
+        try:
+            await fut
+        finally:
+            self._wake_waiters.discard(_fire)
+            self._node.destroy_timer(timer)
+
     async def execute(self, goal_handle: ServerGoalHandle) -> GotoPose.Result:
         arena_goal: GotoPose.Goal = goal_handle.request
         self._pub.publish(arena_goal.target)
         token = object()
         self._active_token = token
+        self._wake_all()
 
         result = GotoPose.Result()
         result.final_pose = arena_goal.target
@@ -108,7 +148,7 @@ class _GoalWindowHandler(_PassthroughHandler):
                         result.final_pose = pose
                         return result
 
-                await _executor_sleep(self._node, _ARRIVAL_POLL_S, wall=True)
+                await self._sleep_poll()
         finally:
             if self._active_token is token:
                 self._active_token = None
@@ -117,8 +157,14 @@ class _GoalWindowHandler(_PassthroughHandler):
 
     def _current_pose(self) -> PoseStamped | None:
         try:
-            t = self._tf_buffer.lookup_transform("map", self._base_frame, rclpy.time.Time())
-        except (tf2_ros.LookupException, tf2_ros.ConnectivityException, tf2_ros.ExtrapolationException):
+            now = self._node.get_clock().now()
+            stamp = now if now.nanoseconds > 0 and self._tf_buffer.can_transform("map", self._base_frame, now) else rclpy.time.Time()
+            t = self._tf_buffer.lookup_transform("map", self._base_frame, stamp)
+        except (
+            tf2_ros.LookupException,
+            tf2_ros.ConnectivityException,
+            tf2_ros.ExtrapolationException,
+        ):
             return None
         pose = PoseStamped()
         pose.header = t.header
