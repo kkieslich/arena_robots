@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import pytest
-
 from conftest import until
 
 
 class TestPassthroughHandler:
     def _serve(self, rig):
-        from arena_robots.task_server_handlers.goto_pose._passthrough import GotoPoseHandlerNone
+        from arena_robots.task_server_handlers.goto_pose._passthrough import (
+            GotoPoseHandlerNone,
+        )
 
         return rig.listen(rig.serve(GotoPoseHandlerNone))
 
@@ -21,7 +22,6 @@ class TestPassthroughHandler:
 
     def test_succeeds_at_once_with_the_target_as_final_pose(self, goto_rig):
         from action_msgs.msg import GoalStatus
-
         from arena_robots_msgs.action import GotoPose
 
         self._serve(goto_rig)
@@ -34,8 +34,9 @@ class TestPassthroughHandler:
 class TestGoalWindowHandlerExternal:
     def _serve(self, rig):
         import tf2_ros
-
-        from arena_robots.task_server_handlers.goto_pose._passthrough import GotoPoseHandlerExternal
+        from arena_robots.task_server_handlers.goto_pose._passthrough import (
+            GotoPoseHandlerExternal,
+        )
 
         buffer = tf2_ros.Buffer()
         return buffer, rig.listen(rig.serve(GotoPoseHandlerExternal, tf_buffer=buffer))
@@ -49,7 +50,6 @@ class TestGoalWindowHandlerExternal:
 
     def test_succeeds_within_tolerance_with_the_measured_pose(self, goto_rig):
         from action_msgs.msg import GoalStatus
-
         from arena_robots_msgs.action import GotoPose
 
         buffer, _ = self._serve(goto_rig)
@@ -73,7 +73,6 @@ class TestGoalWindowHandlerExternal:
 
     def test_cancel_cancels_the_open_goal(self, goto_rig):
         from action_msgs.msg import GoalStatus
-
         from arena_robots_msgs.action import GotoPose
 
         buffer, _ = self._serve(goto_rig)
@@ -98,3 +97,26 @@ class TestGoalWindowHandlerExternal:
         assert wrapped.result.reason == "superseded by new goal"
         goto_rig.cancel(second)
         goto_rig.result(second)
+
+    def test_prefers_exact_clock_stamp_when_buffered_in_tf(self, goto_rig):
+        import geometry_msgs.msg
+        import rclpy.time
+
+        buffer, _ = self._serve(goto_rig)
+        t_early = geometry_msgs.msg.TransformStamped()
+        t_early.header.frame_id = "map"
+        t_early.child_frame_id = "base_link"
+        t_early.header.stamp.sec = 5
+        t_early.transform.translation.x = 0.2
+        t_early.transform.rotation.w = 1.0
+        buffer.set_transform(t_early, "test")
+
+        t_late = geometry_msgs.msg.TransformStamped()
+        t_late.header.frame_id = "map"
+        t_late.child_frame_id = "base_link"
+        t_late.header.stamp.sec = 6
+        t_late.transform.translation.x = 4.0
+        t_late.transform.rotation.w = 1.0
+        buffer.set_transform(t_late, "test")
+
+        assert buffer.can_transform("map", "base_link", rclpy.time.Time(seconds=5))
