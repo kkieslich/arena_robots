@@ -6,6 +6,7 @@ import launch
 import pytest
 import yaml
 from arena_rclpy_mixins.yaml_replace import YAMLReplacer
+from arena_robots.bringup.mobile.drl import DrlBringup
 from arena_robots.bringup.mobile.nav2 import Nav2Bringup
 from arena_robots.caps import stringify_float_matrix
 from arena_robots.nav2 import Nav2CollisionDerivedYAML, Nav2KinematicsDerivedYAML, SensorsDerivedYAML
@@ -111,3 +112,20 @@ def test_hateb_footprint_radius_respects_millimeter_step_and_cohan_alias():
     ctx = launch.LaunchContext()
     assert launch.utilities.perform_substitutions(ctx, launch.utilities.normalize_to_list_of_substitutions(args["local_planner"])) == "hateb"
     assert launch.utilities.perform_substitutions(ctx, launch.utilities.normalize_to_list_of_substitutions(args["global_planner"])) == "cflow"
+
+
+@pytest.mark.parametrize("bringup_cls", [Nav2Bringup, DrlBringup])
+def test_flow_map_reaches_a_cflow_planner_and_is_refused_elsewhere(bringup_cls, tmp_path):
+    flow_map = tmp_path / "edit.npz"
+    flow_map.write_bytes(b"")
+    bringup = bringup_cls(RobotIdentifier("jackal").resolve_sync(), "/env_0/jackal")
+
+    assert bringup.flow_map_arguments("cflow/directional", str(flow_map), "p_old") == {"flow_map": str(flow_map), "flow_key": "p_old"}
+    assert bringup.flow_map_arguments("cflow", "", "") == {}
+    assert bringup.flow_map_arguments("navfn", "", "") == {}
+    with pytest.raises(ValueError, match="cflow global planner"):
+        bringup.flow_map_arguments("nav2/navfn", str(flow_map), "p_old")
+    with pytest.raises(ValueError, match="without a flow_map"):
+        bringup.flow_map_arguments("cflow", "", "p_old")
+    with pytest.raises(FileNotFoundError, match="missing.npz"):
+        bringup.flow_map_arguments("cflow", str(tmp_path / "missing.npz"), "p_old")

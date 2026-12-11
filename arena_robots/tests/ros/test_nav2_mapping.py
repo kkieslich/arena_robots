@@ -41,6 +41,8 @@ def _entities(mapping: str, scan_topic: str = f"{NAMESPACE}/lidar") -> tuple[lis
             "env_namespace": "",
             "sensors_json": "[]",
             "params_overlay": "",
+            "flow_map": "",
+            "flow_key": "",
             "agent": "",
             "mapping": mapping,
             "scan_topic": scan_topic,
