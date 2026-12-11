@@ -107,6 +107,18 @@ class Bringup(ABC):
             ),
         }
 
+    def flow_map_arguments(self, global_planner: str, flow_map: str, flow_key: str) -> dict[str, str]:
+        """The launch arguments that give a cflow global planner its crowd-flow map, empty without one."""
+        if not flow_map and not flow_key:
+            return {}
+        if not global_planner.startswith("cflow"):
+            raise ValueError(f"{self.kind} bringup for '{self.robot.name}': flow_map/flow_key need a cflow global planner, got {global_planner!r}")
+        if not flow_map:
+            raise ValueError(f"{self.kind} bringup for '{self.robot.name}': flow_key {flow_key!r} without a flow_map file")
+        if not os.path.isfile(flow_map):
+            raise FileNotFoundError(f"flow_map {flow_map!r} does not exist")
+        return {"flow_map": flow_map, "flow_key": flow_key}
+
     @property
     def cap(self) -> str:
         return self._bringup_meta.cap

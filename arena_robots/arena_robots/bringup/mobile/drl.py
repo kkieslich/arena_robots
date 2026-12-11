@@ -29,6 +29,8 @@ def _load_goto_pose_drl() -> type:
 #     goal_topic: str         # optional, default ~/goal_pose
 #     cmd_vel_topic: str      # optional, default ~/cmd_vel
 #     global_planner: str     # optional, default "nav2/navfn", "<family>/<kind>" or "none"
+#     flow_map: str           # optional, default "", crowd-flow map file of a cflow global planner
+#     flow_key: str           # optional, default "", map inside it, e.g. p_old or p_hat
 #     namespace: str          # optional, default ""
 #     use_sim_time: bool      # optional, default true
 #
@@ -89,6 +91,8 @@ class DrlBringup(Bringup):
         arena_env_node: str = "",
         env_namespace: str = "",
         use_goal_to_plan_bridge: bool = True,
+        flow_map: str = "",
+        flow_key: str = "",
         **_: object,
     ) -> list[Action]:
         from arena_planners.resolver import (  # noqa: PLC0415
@@ -106,6 +110,7 @@ class DrlBringup(Bringup):
         except ValueError as exc:
             raise RuntimeError(f"drl bringup for '{self.robot.name}': invalid mobile.global_planner: {exc}") from exc
 
+        flow_arguments = self.flow_map_arguments(global_planner, flow_map, flow_key)
         if parsed is None:
             return []
 
@@ -128,6 +133,7 @@ class DrlBringup(Bringup):
                     "arena_env_node": arena_env_node,
                     "env_namespace": env_namespace,
                     "use_goal_to_plan_bridge": str(use_goal_to_plan_bridge).lower(),
+                    **flow_arguments,
                     **self.planner_launch_arguments(),
                 }.items(),
             )

@@ -42,6 +42,8 @@ def _planner_params(robot: str, global_planner: str) -> dict:
             "env_namespace": "",
             "sensors_json": "[]",
             "params_overlay": "",
+            "flow_map": "",
+            "flow_key": "",
             "agent": "",
             "mapping": "static",
             "scan_topic": "",

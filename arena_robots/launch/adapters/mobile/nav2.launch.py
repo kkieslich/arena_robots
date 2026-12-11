@@ -46,6 +46,8 @@ def generate_launch_description():
     agent = LaunchArgument('agent', default_value='', description='Name of the DRL agent directory the controller loads weights from.')
     mapping = LaunchArgument('mapping', default_value='static', description='Map source: static = the env map server, slam = built from the lidar while driving.')
     mobile_caps = LaunchArgument('mobile_caps', description='Path of the effective mobile cap file the nav2 parameters derive from.')
+    flow_map = LaunchArgument('flow_map', default_value='', description='Crowd-flow map file the cflow global planner loads (empty = flow_grid topic only).')
+    flow_key = LaunchArgument('flow_key', default_value='', description='Map inside the flow_map file, e.g. p_old or p_hat (empty = the planner default).')
     scan_topic = LaunchArgument('scan_topic', default_value='', description='Laserscan topic of the SLAM mapper (empty = none).')
 
     def nav2_cfg(*parts):
@@ -88,6 +90,8 @@ def generate_launch_description():
                 'scan_topic': scan_topic.substitution,
                 'flow_topic': PythonExpression(['"', env_namespace.substitution, '".rstrip("/") + "/flow_grid" if "', env_namespace.substitution, '".strip("/") else "flow_grid"']),
                 'env_map_frame': PythonExpression(['"', env_namespace.substitution, '".rstrip("/").split("/")[-1] + "/map" if "', env_namespace.substitution, '".strip("/") else ""']),
+                'flow_map': flow_map.substitution,
+                'flow_key': PythonExpression(['"', flow_key.substitution, '" or "p_hat"']),
                 'cmd_vel_out_topic': PythonExpression(['"cmd_vel_sink" if "', train_mode.substitution, '" == "true" else "cmd_vel"']),
                 'default_nav_to_pose_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_to_pose_bt_xml'),
                 'default_nav_through_poses_bt_xml': retrieve('bt_navigator/ros__parameters/default_nav_through_poses_bt_xml'),
