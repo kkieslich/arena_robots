@@ -18,7 +18,10 @@ controller_plugins_dict:
    ay_max: ${lateral_acc:-3.0}
    az_max: ${angular_acc:-3.5}
    iteration_count: 1
-   prune_distance: 1.7
+   # PathFollowCritic pulls each trajectory towards the end of the pruned path, so the robot drives at most
+   # prune_distance / (time_steps * model_dt): 1.7 m over 5.6 s held it at 0.3 m/s. The path also has to stay
+   # inside the 15 m local costmap, whose outside the path critics count as blocked; 7 m leaves 0.5 m to its edge.
+   prune_distance: 7.0
    transform_tolerance: 0.1
    temperature: 0.3
    gamma: 0.015
