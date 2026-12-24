@@ -147,6 +147,18 @@ def test_power_profile_follows_a_power_override():
     assert profile["rolling_resistance_crr"] == pytest.approx(0.05)
 
 
+def test_the_jackal_runs_on_its_stock_270_wh_battery_up_to_2_m_s():
+    view = _jackal()
+    caps = view.effective_caps({})
+    profile = view.power_profile(caps)
+    assert profile is not None
+    assert caps.mobile is not None
+    # Clearpath's specifications, and the fleet mode's default 0.026 Wh/m is this profile at its mean driving speed
+    assert profile["battery_capacity_wh"] == pytest.approx(270.0)
+    assert caps.mobile.velocity_limits.linear.max == pytest.approx(2.0)
+    assert (profile["static_power_w"], profile["odometry_linear_w_per_mps"], profile["odometry_angular_w_per_radps"]) == pytest.approx((42.2, 50.0, 17.0))
+
+
 def test_fleet_facts_come_from_the_body():
     facts = fleet._model_facts("jackal", frozenset())
     assert facts.base_frame == "base_link"
